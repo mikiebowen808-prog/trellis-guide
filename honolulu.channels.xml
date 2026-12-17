@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<channels>
+  <channel site="tvpassport.com" site_id="spectrum-oc-16-hd/7657" lang="en" xmltv_id="Trellis-SpectrumOC16.us">Spectrum OC 16</channel>
+  <channel site="tvpassport.com" site_id="cw-khon-dt2-honolulu-hi/5892" lang="en" xmltv_id="Trellis-CWKHONDT2HonoluluHI.us">CW (KHON-DT2) Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="k5-honolulu-hi/33168" lang="en" xmltv_id="Trellis-K5HonoluluHI.us">K5 Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="kbfd--honolulu-hi/2650" lang="en" xmltv_id="Trellis-KBFDHonoluluHI.us">KBFD - Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="kiku-honolulu-hi/2655" lang="en" xmltv_id="Trellis-KIKUHonoluluHI.us">KIKU Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="cbs-kgmb-honolulu-hi/2654" lang="en" xmltv_id="KGMB91.us@HD">CBS (KGMB) Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="nbc-khnl-honolulu-hi/5102" lang="en" xmltv_id="KHNL131.us@HD">NBC (KHNL) Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="fox-khon-honolulu-hi/2649" lang="en" xmltv_id="KHONTV21.us@HD">FOX (KHON) Honolulu, HI</channel>
+  <channel site="tvpassport.com" site_id="abc-kitv-honolulu-hi/2653" lang="en" xmltv_id="KITV41.us@HD">ABC (KITV) Honolulu, HI</channel>
+</channels>

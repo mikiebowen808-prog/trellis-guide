@@ -50,61 +50,43 @@ jobs:
         working-directory: epg
         run: npm ci --no-audit --no-fund
 
-      - name: Grab two days of listings
+      - name: Grab priority Honolulu listings
+        if: steps.today.outputs.skip != 'true'
+        working-directory: epg
+        shell: bash
+        run: |
+          set -o pipefail
+          START_DATE=$(TZ=Pacific/Honolulu date -d yesterday +%F)
+          CURR_DATE="${START_DATE}T00:00:00Z" \
+          npm run grab --- \
+            --channels=../honolulu.channels.xml \
+            --output=../honolulu.xml \
+            --days=3 \
+            --maxConnections=1 \
+            --delay=1500 \
+            --timeout=30000 2>&1 | tee ../grab-log.txt
+
+      - name: Grab remaining channels
         if: steps.today.outputs.skip != 'true'
         working-directory: epg
         shell: bash
         run: |
           set -o pipefail
           npm run grab --- \
-            --channels=../trellis.channels.xml \
-            --output=../guide.xml \
+            --channels=../remaining.channels.xml \
+            --output=../remaining.xml \
             --days=2 \
-            --maxConnections=4 \
-            --gzip=../guide.xml.gz 2>&1 | tee ../grab-log.txt
-          ls -l ../guide.xml ../guide.xml.gz
-          echo "Programmes: $(grep -c '<programme' ../guide.xml)"
-          echo "Channels with listings: $(grep -o '<programme[^>]*channel="[^"]*"' ../guide.xml | sed 's/.*channel=//' | sort -u | wc -l)"
+            --maxConnections=2 \
+            --delay=1000 2>&1 | tee -a ../grab-log.txt
 
-      - name: Fill gaps from the last guide (a source that failed tonight keeps yesterday's listings)
+      - name: Merge fresh and previous listings
         if: steps.today.outputs.skip != 'true'
         run: |
-          cp guide.xml fresh.xml              # tonight's grab alone, for the check below
-          curl -fsSL -o previous.xml.gz \
+          curl -fsSL --max-time 120 \
+            -o previous.xml.gz \
             "https://github.com/${{ github.repository }}/releases/download/latest/guide.xml.gz" || true
-          python3 - <<'PY'
-          import gzip, os, datetime
-          import xml.etree.ElementTree as ET
-          new = ET.parse("guide.xml")
-          root = new.getroot()
-          have = {p.get("channel") for p in root.iter("programme")}
-          known = {c.get("id") for c in root.iter("channel")}
-          if not os.path.exists("previous.xml.gz"):
-              print("No previous guide to fill from."); raise SystemExit(0)
-          try:
-              old = ET.parse(gzip.open("previous.xml.gz")).getroot()
-          except Exception as e:
-              print("Previous guide unreadable:", e); raise SystemExit(0)
-          now = datetime.datetime.now(datetime.timezone.utc)
-          def ends(p):
-              try:
-                  return datetime.datetime.strptime(p.get("stop"), "%Y%m%d%H%M%S %z")
-              except Exception:
-                  return now
-          added, filled = 0, set()
-          for c in old.iter("channel"):
-              if c.get("id") not in known and c.get("id") not in have:
-                  root.insert(0, c); known.add(c.get("id"))
-          for p in old.iter("programme"):
-              ch = p.get("channel")
-              if ch in have or ends(p) <= now:
-                  continue
-              root.append(p); added += 1; filled.add(ch)
-          new.write("guide.xml", encoding="utf-8", xml_declaration=True)
-          with open("guide.xml", "rb") as f, gzip.open("guide.xml.gz", "wb") as g:
-              g.write(f.read())
-          print(f"Kept {added} listings from the last guide for {len(filled)} channels that came back empty tonight.")
-          PY
+          python3 scripts/merge-guide.py
+          gzip -t guide.xml.gz
 
       - name: Check the guide (fails the run, and GitHub emails, when a source has broken)
         if: steps.today.outputs.skip != 'true'
@@ -142,8 +124,22 @@ jobs:
               raise SystemExit(1)
           PY
 
-      - name: Publish (Trellis reads releases/download/latest/guide.xml.gz)
+      - name: Validate Honolulu coverage
+        if: steps.today.outputs.skip != 'true'
+        run: python3 scripts/check-honolulu.py guide.xml
+
+      - name: Save guide test artifacts
         if: always() && steps.today.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-test-results
+          path: |
+            guide.xml.gz
+            grab-log.txt
+          if-no-files-found: warn
+
+      - name: Publish (Trellis reads releases/download/latest/guide.xml.gz)
+        if: success() && github.ref_name == github.event.repository.default_branch && steps.today.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -152,9 +148,9 @@ jobs:
           gh release upload latest guide.xml.gz grab-log.txt --clobber
 
       - name: Note the run (keeps GitHub's daily schedule switched on)
-        if: always() && steps.today.outputs.skip != 'true'
+        if: always() && github.ref_name == github.event.repository.default_branch && steps.today.outputs.skip != 'true'
         run: |
-          echo "$(date -u +"%Y-%m-%dT%H:%M:%SZ") ${{ steps.check.outcome == 'success' && 'complete' || 'incomplete' }}" > last-run.txt
+          echo "$(date -u +"%Y-%m-%dT%H:%M:%SZ") ${{ job.status == 'success' && 'complete' || 'incomplete' }}" > last-run.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898900+github-actions[bot]@users.noreply.github.com"
           git add last-run.txt
@@ -162,7 +158,7 @@ jobs:
           git push
 
       - name: Open an issue that mentions you (a second way to get the email)
-        if: failure() && steps.check.outcome == 'failure'
+        if: failure() && github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
